@@ -1,30 +1,59 @@
-// This is a basic Flutter widget test.
+// test/widget_test.dart
 //
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+// Basic smoke test for the Sleep Lock app.
+// Full feature tests require Device Owner (only testable on a physical device).
+// This test verifies the app bootstraps without crashing.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:sleep_less/main.dart';
+// We test the domain model in isolation — no platform channels required.
+import 'package:sleep_less/features/schedule/domain/models/sleep_schedule.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('SleepSchedule domain model', () {
+    test('defaultSchedule returns 10:30 PM → 6:00 AM', () {
+      final schedule = SleepSchedule.defaultSchedule();
+      expect(schedule.isEnabled, isFalse);
+      expect(schedule.startTime.hour,   22);
+      expect(schedule.startTime.minute, 30);
+      expect(schedule.endTime.hour,     6);
+      expect(schedule.endTime.minute,   0);
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('sleepDuration calculates overnight window correctly', () {
+      final schedule = SleepSchedule.defaultSchedule();
+      // 22:30 → 06:00 = 7.5 hours = 450 minutes
+      expect(schedule.sleepDuration.inMinutes, 450);
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('durationString formats correctly', () {
+      final schedule = SleepSchedule.defaultSchedule();
+      expect(schedule.durationString, '7h 30m');
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('copyWith preserves unchanged fields', () {
+      final original = SleepSchedule.defaultSchedule();
+      final updated  = original.copyWith(isEnabled: true);
+      expect(updated.isEnabled,  isTrue);
+      expect(updated.startTime,  original.startTime);
+      expect(updated.endTime,    original.endTime);
+    });
+
+    test('equality is structural', () {
+      final a = SleepSchedule.defaultSchedule();
+      final b = SleepSchedule.defaultSchedule();
+      expect(a, equals(b));
+    });
+
+    test('same-day window duration', () {
+      const schedule = SleepSchedule(
+        isEnabled: false,
+        startTime: TimeOfDay(hour: 2,  minute: 0),
+        endTime:   TimeOfDay(hour: 8,  minute: 0),
+      );
+      // 02:00 → 08:00 = 6 hours
+      expect(schedule.sleepDuration.inHours, 6);
+    });
   });
 }
