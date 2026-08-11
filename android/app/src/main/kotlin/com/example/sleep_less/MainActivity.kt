@@ -56,6 +56,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private lateinit var channel: MethodChannel
+    private lateinit var kioskManager: KioskManager
+
 
     // ──────────────────────────────────────────────────────────────────────────
     // FLUTTER ENGINE SETUP
@@ -99,6 +101,8 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        kioskManager = KioskManager(applicationContext)
+
         // Apply initial kiosk state if service was already active before Activity started
         if (LockService.isKioskActive) {
             activateKioskWindowFlags()
@@ -106,6 +110,14 @@ class MainActivity : FlutterActivity() {
             SleepLockAccessibilityService.isBlockingUnpin = true
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        if (::kioskManager.isInitialized) {
+            kioskManager.verifyKioskState(this)
+        }
+    }
+
 
     override fun onDestroy() {
         instance = null
@@ -210,7 +222,7 @@ class MainActivity : FlutterActivity() {
 
                 "startKiosk" -> {
                     activateKioskWindowFlags()
-                    val started = tryStartLockTask()
+                    val started = kioskManager.startKiosk(this)
                     if (started) SleepLockAccessibilityService.isBlockingUnpin = true
                     result.success(started)
                 }
@@ -218,9 +230,10 @@ class MainActivity : FlutterActivity() {
                 "stopKiosk" -> {
                     SleepLockAccessibilityService.isBlockingUnpin = false
                     deactivateKioskWindowFlags()
-                    tryStopLockTask()
-                    result.success(true)
+                    val stopped = kioskManager.stopKiosk(this)
+                    result.success(stopped)
                 }
+
 
                 "isAccessibilityServiceEnabled" -> {
                     result.success(isAccessibilityServiceEnabled())

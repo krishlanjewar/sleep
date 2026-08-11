@@ -191,6 +191,55 @@ object DevicePolicyHelper {
     }
 
     // ──────────────────────────────────────────────────────────────────────────
+    // USER RESTRICTIONS FOR KIOSK MODE
+    // ──────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Applies standard DPC user restrictions to prevent settings escape routes.
+     *
+     * Restrictions added:
+     *   - DISALLOW_SAFE_BOOT: Prevents bypassing kiosk via safe mode boot
+     *   - DISALLOW_FACTORY_RESET: Prevents resetting device from system settings
+     *   - DISALLOW_ADD_USER: Prevents creating guest or secondary user accounts
+     *   - DISALLOW_MOUNT_PHYSICAL_MEDIA: Prevents external storage mounting
+     */
+    fun applyUserRestrictions(context: Context) {
+        if (!isDeviceOwner(context)) {
+            Log.w(TAG, "applyUserRestrictions: not Device Owner — skipping")
+            return
+        }
+        try {
+            val dpm = getDpm(context)
+            val admin = getAdminComponent(context)
+            dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_SAFE_BOOT)
+            dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_FACTORY_RESET)
+            dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_ADD_USER)
+            dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA)
+            Log.i(TAG, "Kiosk user restrictions applied successfully")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to apply user restrictions", e)
+        }
+    }
+
+    /**
+     * Clears kiosk user restrictions.
+     */
+    fun clearUserRestrictions(context: Context) {
+        if (!isDeviceOwner(context)) return
+        try {
+            val dpm = getDpm(context)
+            val admin = getAdminComponent(context)
+            dpm.clearUserRestriction(admin, android.os.UserManager.DISALLOW_SAFE_BOOT)
+            dpm.clearUserRestriction(admin, android.os.UserManager.DISALLOW_FACTORY_RESET)
+            dpm.clearUserRestriction(admin, android.os.UserManager.DISALLOW_ADD_USER)
+            dpm.clearUserRestriction(admin, android.os.UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA)
+            Log.i(TAG, "Kiosk user restrictions cleared")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear user restrictions", e)
+        }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
     // DEVICE OWNER REMOVAL
     // ──────────────────────────────────────────────────────────────────────────
 
@@ -226,3 +275,4 @@ object DevicePolicyHelper {
         }
     }
 }
+
