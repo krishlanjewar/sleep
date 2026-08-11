@@ -32,8 +32,9 @@ class SleepSchedule {
   factory SleepSchedule.defaultSchedule() => const SleepSchedule(
     isEnabled: false,
     startTime: TimeOfDay(hour: 22, minute: 30),
-    endTime:   TimeOfDay(hour: 6,  minute: 0),
+    endTime:   TimeOfDay(hour: 0,  minute: 30),
   );
+
 
   /// Creates a copy of this schedule with selected fields overridden.
   SleepSchedule copyWith({

@@ -6,30 +6,30 @@
 
 /// The name of the Platform Channel between Flutter and the native Kotlin layer.
 /// Must match [CHANNEL] in MainActivity.kt exactly.
-const String kPlatformChannel = 'com.sleeplock.app/device_policy';
+const String kPlatformChannel = 'com.sleeplock.app/channel';
 
 /// SharedPreferences key used by both Flutter (for UI reads) and Kotlin
-/// (for boot recovery reads without Flutter engine). Must stay in sync with
-/// [LockService.PREFS_NAME] in LockService.kt.
+/// (for boot recovery reads without Flutter engine).
 const String kPrefsName = 'sleep_lock_prefs';
 
-/// SharedPreferences keys — must match the KEY_* constants in LockService.kt.
+/// SharedPreferences keys.
 const String kKeyScheduleEnabled = 'schedule_enabled';
 const String kKeyStartHour       = 'start_hour';
 const String kKeyStartMinute     = 'start_minute';
 const String kKeyEndHour         = 'end_hour';
 const String kKeyEndMinute       = 'end_minute';
 
-/// Default sleep schedule: 10:30 PM → 6:00 AM
+/// Default sleep schedule: 10:30 PM → 12:30 AM
 const int kDefaultStartHour   = 22;
 const int kDefaultStartMinute = 30;
-const int kDefaultEndHour     = 6;
-const int kDefaultEndMinute   = 0;
+const int kDefaultEndHour     = 0;
+const int kDefaultEndMinute   = 30;
 
-/// The exact text the user must type to initiate Device Owner removal.
+/// The exact text the user must type to initiate Device Admin removal.
 /// Case-sensitive, no autocomplete, no copy button.
 const String kRemovalConfirmationText =
     'I understand removing Sleep Lock will disable my discipline system.';
+
 
 /// App display name shown in UI and notifications.
 const String kAppName = 'Sleep Lock';

@@ -90,12 +90,15 @@
              Registered as a DeviceAdminReceiver so the OS recognises
              this app as a managed device administrator.
              ───────────────────────────────────────────────────────── -->
+        <!-- ─────────────────────────────────────────────────────────
+             DEVICE ADMIN RECEIVER
+             Required for Device Administrator / DevicePolicyManager integration.
+             ───────────────────────────────────────────────────────── -->
         <receiver
-            android:name=".SleepLockAdminReceiver"
+            android:name=".DeviceAdminReceiver"
             android:exported="true"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
 
-            <!-- The OS will only call us with this action -->
             <meta-data
                 android:name="android.app.device_admin"
                 android:resource="@xml/device_admin" />
@@ -104,33 +107,29 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
                 <action android:name="android.app.action.DEVICE_ADMIN_DISABLED" />
                 <action android:name="android.app.action.DEVICE_ADMIN_DISABLE_REQUESTED" />
-                <action android:name="android.app.action.LOCK_TASK_ENTERING" />
-                <action android:name="android.app.action.LOCK_TASK_EXITING" />
             </intent-filter>
         </receiver>
 
         <!-- ─────────────────────────────────────────────────────────
              BOOT RECEIVER
-             Listens for device boot completion to restart the monitoring
-             service and re-apply the lock if within sleep window.
+             Listens for device boot completion to reschedule alarms and restore state.
              ───────────────────────────────────────────────────────── -->
         <receiver
             android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <!-- Fires before user credentials are entered (Direct Boot) -->
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </receiver>
 
         <!-- ─────────────────────────────────────────────────────────
-             ALARM RECEIVER
-             Receives exact AlarmManager broadcasts for lock start/end.
+             SLEEP ALARM RECEIVER
+             Receives exact AlarmManager broadcasts for lock start and end.
              ───────────────────────────────────────────────────────── -->
         <receiver
-            android:name=".AlarmReceiver"
+            android:name=".SleepAlarmReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.sleeplock.app.ACTION_LOCK_START" />
@@ -139,18 +138,14 @@
         </receiver>
 
         <!-- ─────────────────────────────────────────────────────────
-             LOCK SERVICE (Foreground Service)
-             Persistent service that manages schedule monitoring,
-             kiosk mode activation, and alarm scheduling.
-             android:foregroundServiceType="specialUse" required for
-             apps that don't fit standard foreground service categories.
+             SLEEP LOCK FOREGROUND SERVICE
+             Persistent foreground service displaying sleep protection state notification.
              ───────────────────────────────────────────────────────── -->
         <service
-            android:name=".LockService"
+            android:name=".SleepLockForegroundService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:stopWithTask="false">
-            <!-- Required meta-data for specialUse foreground service type -->
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="sleep_lock_monitor" />
@@ -158,10 +153,7 @@
 
         <!-- ─────────────────────────────────────────────────────────
              ACCESSIBILITY SERVICE
-             Monitors window state changes to block the "Stop pinning?"
-             dialog that would normally let the user escape kiosk mode.
-             The BIND_ACCESSIBILITY_SERVICE permission is required by Android
-             and prevents any non-system app from binding to this service.
+             Optional service to detect when user leaves Sleep Lock screen.
              ───────────────────────────────────────────────────────── -->
         <service
             android:name=".SleepLockAccessibilityService"
@@ -175,6 +167,7 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+
 
         <!-- Flutter plugin registrant meta-data -->
         <meta-data
