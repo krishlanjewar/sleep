@@ -42,6 +42,7 @@ class ScheduleState {
   final SleepSchedule   schedule;
   final bool            isDeviceOwner;
   final bool            canScheduleExactAlarms;
+  final bool            isAccessibilityEnabled;
   final String?         errorMessage;
 
   const ScheduleState({
@@ -49,6 +50,7 @@ class ScheduleState {
     required this.schedule,
     required this.isDeviceOwner,
     required this.canScheduleExactAlarms,
+    this.isAccessibilityEnabled = false,
     this.errorMessage,
   });
 
@@ -57,6 +59,7 @@ class ScheduleState {
     SleepSchedule?    schedule,
     bool?             isDeviceOwner,
     bool?             canScheduleExactAlarms,
+    bool?             isAccessibilityEnabled,
     String?           errorMessage,
   }) =>
       ScheduleState(
@@ -64,6 +67,7 @@ class ScheduleState {
         schedule:               schedule              ?? this.schedule,
         isDeviceOwner:          isDeviceOwner         ?? this.isDeviceOwner,
         canScheduleExactAlarms: canScheduleExactAlarms ?? this.canScheduleExactAlarms,
+        isAccessibilityEnabled: isAccessibilityEnabled ?? this.isAccessibilityEnabled,
         errorMessage:           errorMessage,
       );
 
@@ -72,6 +76,7 @@ class ScheduleState {
     schedule:               SleepSchedule.defaultSchedule(),
     isDeviceOwner:          false,
     canScheduleExactAlarms: false,
+    isAccessibilityEnabled: false,
   );
 }
 
@@ -115,12 +120,14 @@ class ScheduleProvider extends ChangeNotifier {
         _platform.isDeviceOwner(),
         _platform.isKioskActive(),
         _platform.canScheduleExactAlarms(),
+        _platform.isAccessibilityServiceEnabled(),
       ]);
 
       final schedule               = results[0] as SleepSchedule;
       final isOwner                = results[1] as bool;
       final isKioskActive          = results[2] as bool;
       final canScheduleExactAlarms = results[3] as bool;
+      final isAccessibility        = results[4] as bool;
 
       SleepLockStatus status;
       if (isKioskActive) {
@@ -138,6 +145,7 @@ class ScheduleProvider extends ChangeNotifier {
         schedule:               schedule,
         isDeviceOwner:          isOwner,
         canScheduleExactAlarms: canScheduleExactAlarms,
+        isAccessibilityEnabled: isAccessibility,
       );
       notifyListeners();
     } catch (e) {
@@ -221,6 +229,49 @@ class ScheduleProvider extends ChangeNotifier {
   }
 
   // ──────────────────────────────────────────────────────────────────────────
+  // IMMEDIATE KIOSK CONTROL (for testing / manual activation)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  /// Activates kiosk mode immediately, bypassing the alarm schedule.
+  ///
+  /// Useful for:
+  ///   - Testing that Lock Task Mode works before the scheduled time.
+  ///   - Manually locking the device ahead of the sleep window.
+  ///
+  /// The native side calls startLockTask() on the MainActivity, which (with
+  /// Device Owner) enters full kiosk mode. Without Device Owner, this enters
+  /// "pinned" mode only (escapable via long-press Back+Recents).
+  Future<void> activateKioskNow() async {
+    try {
+      final success = await _platform.startKiosk();
+      if (success) {
+        _state = _state.copyWith(status: SleepLockStatus.locked);
+        notifyListeners();
+      } else {
+        _setError('Failed to start kiosk — is Device Owner active?');
+      }
+    } catch (e) {
+      _setError('Kiosk activation error: $e');
+    }
+  }
+
+  /// Deactivates kiosk mode immediately.
+  /// Use this to exit a test kiosk session before the schedule end time.
+  Future<void> deactivateKioskNow() async {
+    try {
+      await _platform.stopKiosk();
+      _state = _state.copyWith(
+        status: _state.schedule.isEnabled
+            ? SleepLockStatus.scheduled
+            : SleepLockStatus.idle,
+      );
+      notifyListeners();
+    } catch (e) {
+      _setError('Kiosk deactivation error: $e');
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
   // EXACT ALARM PERMISSION
   // ──────────────────────────────────────────────────────────────────────────
 
@@ -234,6 +285,20 @@ class ScheduleProvider extends ChangeNotifier {
     final canAlarm = await _platform.canScheduleExactAlarms();
     _state = _state.copyWith(canScheduleExactAlarms: canAlarm);
     notifyListeners();
+  }
+
+  /// Re-checks whether the Accessibility Service is enabled.
+  /// Call this when the app resumes from the Accessibility Settings page.
+  Future<void> checkAccessibilityEnabled() async {
+    final enabled = await _platform.isAccessibilityServiceEnabled();
+    _state = _state.copyWith(isAccessibilityEnabled: enabled);
+    notifyListeners();
+  }
+
+  /// Opens Android Settings → Accessibility so the user can enable
+  /// the Sleep Lock Protection accessibility service.
+  Future<void> openAccessibilitySettings() async {
+    await _platform.openAccessibilitySettings();
   }
 
   // ──────────────────────────────────────────────────────────────────────────

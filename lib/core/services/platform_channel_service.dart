@@ -116,6 +116,23 @@ class PlatformChannelService {
   Future<bool> clearDeviceOwner() => _invoke<bool>('clearDeviceOwner');
 
   // ──────────────────────────────────────────────────────────────────────────
+  // ACCESSIBILITY SERVICE
+  // ──────────────────────────────────────────────────────────────────────────
+
+  /// Returns true if SleepLockAccessibilityService is enabled by the user
+  /// in Settings → Accessibility → Sleep Lock Protection.
+  ///
+  /// When enabled, the service blocks the "Stop pinning?" escape dialog,
+  /// making pinned mode nearly as strong as Device Owner kiosk.
+  Future<bool> isAccessibilityServiceEnabled() =>
+      _invoke<bool>('isAccessibilityServiceEnabled');
+
+  /// Opens Android Settings → Accessibility so the user can enable
+  /// Sleep Lock Protection (SleepLockAccessibilityService).
+  Future<void> openAccessibilitySettings() =>
+      _invoke<void>('openAccessibilitySettings');
+
+  // ──────────────────────────────────────────────────────────────────────────
   // KIOSK STATE CALLBACK (Native → Flutter)
   // ──────────────────────────────────────────────────────────────────────────
 

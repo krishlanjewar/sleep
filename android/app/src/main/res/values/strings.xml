@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sleep Lock</string>
+    <string name="accessibility_service_description">Sleep Lock uses the Accessibility Service to prevent accidental screen unpinning during sleep hours. It only activates when the sleep schedule is running and automatically dismisses any \'Stop pinning?\' dialogs to keep your phone locked.</string>
+</resources>

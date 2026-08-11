@@ -45,7 +45,8 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true">
 
         <!-- ─────────────────────────────────────────────────────────
              MAIN ACTIVITY
@@ -153,6 +154,26 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="sleep_lock_monitor" />
+        </service>
+
+        <!-- ─────────────────────────────────────────────────────────
+             ACCESSIBILITY SERVICE
+             Monitors window state changes to block the "Stop pinning?"
+             dialog that would normally let the user escape kiosk mode.
+             The BIND_ACCESSIBILITY_SERVICE permission is required by Android
+             and prevents any non-system app from binding to this service.
+             ───────────────────────────────────────────────────────── -->
+        <service
+            android:name=".SleepLockAccessibilityService"
+            android:exported="true"
+            android:label="Sleep Lock Protection"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
         </service>
 
         <!-- Flutter plugin registrant meta-data -->

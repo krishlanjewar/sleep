@@ -14,6 +14,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../providers/schedule_provider.dart';
 import '../../../lock/presentation/screens/lock_screen.dart';
 import 'remove_screen.dart';
+import 'accessibility_setup_screen.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/extensions/time_of_day_extension.dart';
 
@@ -27,13 +28,15 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _pulseController;
   late final Animation<double>    _pulseAnimation;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     // Subtle pulse animation on the status indicator
     _pulseController = AnimationController(
@@ -53,8 +56,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pulseController.dispose();
     super.dispose();
+  }
+
+  /// Called when the app resumes from background (e.g. returning from
+  /// Accessibility Settings). Re-checks the accessibility service status.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
+    if (lifecycleState == AppLifecycleState.resumed) {
+      widget.provider.checkAccessibilityEnabled();
+      widget.provider.recheckExactAlarmPermission();
+    }
   }
 
   @override
@@ -94,6 +108,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           delegate: SliverChildListDelegate([
                             const SizedBox(height: 8),
                             _DeviceOwnerBanner(state: state, provider: widget.provider),
+                            _AccessibilityBanner(state: state, provider: widget.provider),
                             const SizedBox(height: 20),
                             _StatusCard(state: state, pulseAnimation: _pulseAnimation),
                             const SizedBox(height: 20),
@@ -102,6 +117,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             _DurationCard(state: state),
                             const SizedBox(height: 20),
                             _EnableButton(state: state, provider: widget.provider),
+                            const SizedBox(height: 12),
+                            _TestKioskButton(state: state, provider: widget.provider),
                             const SizedBox(height: 32),
                             _SettingsSection(provider: widget.provider),
                             const SizedBox(height: 40),
@@ -277,6 +294,74 @@ class _DeviceOwnerBanner extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
             child: const Text('View Setup Guide', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// ACCESSIBILITY BANNER
+// ──────────────────────────────────────────────────────────────────────────────
+
+/// Shown when the accessibility service has NOT been granted.
+/// Without it, the user can escape pinned mode via the long-press gesture.
+///
+/// Hidden when: accessibility IS enabled, or kiosk is currently active.
+class _AccessibilityBanner extends StatelessWidget {
+  final ScheduleState    state;
+  final ScheduleProvider provider;
+
+  const _AccessibilityBanner({required this.state, required this.provider});
+
+  @override
+  Widget build(BuildContext context) {
+    // Hide if already enabled or currently locked
+    if (state.isAccessibilityEnabled ||
+        state.status == SleepLockStatus.locked) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color:        const Color(0xFF1A1200),
+        borderRadius: BorderRadius.circular(12),
+        border:       Border.all(color: const Color(0xFF78350F), width: 1),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.accessibility_new_rounded,
+              color: Color(0xFFFBBF24), size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Enable Accessibility Service to prevent escape from sleep lock',
+              style: GoogleFonts.inter(
+                color:    const Color(0xFFFCD34D),
+                fontSize: 12,
+                height:   1.4,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AccessibilitySetupScreen(provider: provider),
+                ),
+              );
+            },
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              side: const BorderSide(color: Color(0xFFF59E0B)),
+              foregroundColor: const Color(0xFFF59E0B),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            child: const Text('Setup Guide', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
@@ -693,6 +778,153 @@ class _EnableButton extends StatelessWidget {
               label:    const Text('Enable Sleep Schedule'),
             ),
     );
+  }
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// TEST KIOSK BUTTON
+// ──────────────────────────────────────────────────────────────────────────────
+
+/// A testing convenience button that immediately activates or deactivates
+/// kiosk mode without waiting for the alarm schedule.
+///
+/// Visually distinguished from the main enable button with a dashed border
+/// and a "TEST" label so it's never confused for a production control.
+class _TestKioskButton extends StatefulWidget {
+  final ScheduleState    state;
+  final ScheduleProvider provider;
+
+  const _TestKioskButton({required this.state, required this.provider});
+
+  @override
+  State<_TestKioskButton> createState() => _TestKioskButtonState();
+}
+
+class _TestKioskButtonState extends State<_TestKioskButton> {
+  bool _loading = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLocked = widget.state.status == SleepLockStatus.locked;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Label
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color:        AppTheme.accentSecondary.withAlpha(30),
+                borderRadius: BorderRadius.circular(4),
+                border:       Border.all(color: AppTheme.accentSecondary.withAlpha(80)),
+              ),
+              child: Text(
+                'TEST',
+                style: GoogleFonts.robotoMono(
+                  color:       AppTheme.accentSecondary,
+                  fontSize:    10,
+                  fontWeight:  FontWeight.w700,
+                  letterSpacing: 1.0,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Immediate Control',
+              style: GoogleFonts.inter(
+                color:    AppTheme.textMuted,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+
+        // Button
+        SizedBox(
+          width:  double.infinity,
+          height: 48,
+          child: _loading
+              ? const Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accentSecondary)))
+              : isLocked
+                  ? _buildStopButton()
+                  : _buildLockNowButton(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLockNowButton() {
+    return OutlinedButton.icon(
+      onPressed: _activateNow,
+      icon:  const Icon(Icons.lock_clock_rounded, size: 18, color: AppTheme.accentSecondary),
+      label: Text(
+        'Lock Now  (Test)',
+        style: GoogleFonts.inter(
+          color:      AppTheme.accentSecondary,
+          fontSize:   14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      style: OutlinedButton.styleFrom(
+        side: BorderSide(
+          color: AppTheme.accentSecondary.withAlpha(150),
+          width: 1.5,
+          // Dashed style via custom painter isn't possible with OutlinedButton,
+          // so we use a slightly transparent border to hint at "test" nature.
+        ),
+        shape:           RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: AppTheme.accentSecondary.withAlpha(10),
+        minimumSize:     const Size(double.infinity, 48),
+      ),
+    );
+  }
+
+  Widget _buildStopButton() {
+    return OutlinedButton.icon(
+      onPressed: _deactivateNow,
+      icon:  const Icon(Icons.lock_open_rounded, size: 18, color: Color(0xFF4ADE80)),
+      label: Text(
+        'Stop Test Kiosk',
+        style: GoogleFonts.inter(
+          color:      const Color(0xFF4ADE80),
+          fontSize:   14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      style: OutlinedButton.styleFrom(
+        side:            const BorderSide(color: Color(0xFF4ADE80), width: 1.5),
+        shape:           RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: const Color(0xFF0D2818),
+        minimumSize:     const Size(double.infinity, 48),
+      ),
+    );
+  }
+
+  Future<void> _activateNow() async {
+    setState(() => _loading = true);
+    await widget.provider.activateKioskNow();
+    if (mounted) setState(() => _loading = false);
+
+    // Navigate to lock screen if kiosk activated
+    if (mounted && widget.provider.state.status == SleepLockStatus.locked) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => LockScreen(
+            endTime:  widget.state.schedule.endTime,
+            provider: widget.provider,
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deactivateNow() async {
+    setState(() => _loading = true);
+    await widget.provider.deactivateKioskNow();
+    if (mounted) setState(() => _loading = false);
   }
 }
 

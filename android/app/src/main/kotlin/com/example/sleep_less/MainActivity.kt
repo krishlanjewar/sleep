@@ -9,12 +9,17 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.TextUtils
 import android.util.Log
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.lang.ref.WeakReference
 import java.util.Calendar
 
 /**
@@ -42,8 +47,12 @@ import java.util.Calendar
 class MainActivity : FlutterActivity() {
 
     companion object {
-        private const val TAG = "MainActivity"
+        private const val TAG     = "MainActivity"
         private const val CHANNEL = "com.sleeplock.app/device_policy"
+
+        /// WeakReference singleton so SleepLockAccessibilityService can call
+        /// back into the Activity without causing memory leaks.
+        var instance: WeakReference<MainActivity>? = null
     }
 
     private lateinit var channel: MethodChannel
@@ -69,6 +78,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        instance = WeakReference(this)
 
         // Register callback so LockService can notify us of kiosk state changes
         LockService.onKioskStateChanged = { isLocked ->
@@ -76,9 +86,13 @@ class MainActivity : FlutterActivity() {
                 if (isLocked) {
                     activateKioskWindowFlags()
                     tryStartLockTask()
+                    // Tell the Accessibility Service to start blocking
+                    SleepLockAccessibilityService.isBlockingUnpin = true
                 } else {
                     deactivateKioskWindowFlags()
                     tryStopLockTask()
+                    // Tell the Accessibility Service to stop blocking
+                    SleepLockAccessibilityService.isBlockingUnpin = false
                 }
                 // Notify Flutter layer about state change
                 channel.invokeMethod("onKioskStateChanged", mapOf("isLocked" to isLocked))
@@ -89,13 +103,66 @@ class MainActivity : FlutterActivity() {
         if (LockService.isKioskActive) {
             activateKioskWindowFlags()
             tryStartLockTask()
+            SleepLockAccessibilityService.isBlockingUnpin = true
         }
     }
 
     override fun onDestroy() {
+        instance = null
         super.onDestroy()
         // Clear callback to prevent memory leaks (Activity is gone)
         LockService.onKioskStateChanged = null
+    }
+
+    /**
+     * Called by SleepLockAccessibilityService after it blocks an unpin attempt.
+     * Re-enters lock task mode to restore the kiosk immediately.
+     */
+    fun reEnterKiosk() {
+        if (!LockService.isKioskActive) return
+        runOnUiThread {
+            activateKioskWindowFlags()
+            tryStartLockTask()
+            Log.i(TAG, "reEnterKiosk() called — re-pinned after accessibility block")
+        }
+    }
+
+    /**
+     * Aggressively re-applies immersive mode when the Activity regains focus.
+     *
+     * On MIUI, the system sometimes restores the nav bar / status bar when the
+     * Activity transitions or the screen briefly dims. We fight back here.
+     */
+    @Suppress("DEPRECATION")
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && LockService.isKioskActive) {
+            applyImmersiveMode()
+        }
+    }
+
+    /**
+     * Hides the system navigation bar and status bar in immersive sticky mode.
+     * Uses WindowInsetsController on API 30+, legacy flags on older APIs.
+     */
+    @Suppress("DEPRECATION")
+    private fun applyImmersiveMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let { controller ->
+                controller.hide(WindowInsets.Type.navigationBars() or WindowInsets.Type.statusBars())
+                controller.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+            )
+        }
     }
 
     /**
@@ -144,13 +211,24 @@ class MainActivity : FlutterActivity() {
                 "startKiosk" -> {
                     activateKioskWindowFlags()
                     val started = tryStartLockTask()
+                    if (started) SleepLockAccessibilityService.isBlockingUnpin = true
                     result.success(started)
                 }
 
                 "stopKiosk" -> {
+                    SleepLockAccessibilityService.isBlockingUnpin = false
                     deactivateKioskWindowFlags()
                     tryStopLockTask()
                     result.success(true)
+                }
+
+                "isAccessibilityServiceEnabled" -> {
+                    result.success(isAccessibilityServiceEnabled())
+                }
+
+                "openAccessibilitySettings" -> {
+                    openAccessibilitySettings()
+                    result.success(null)
                 }
 
                 "saveSchedule" -> {
@@ -424,5 +502,38 @@ class MainActivity : FlutterActivity() {
             return alarmManager.canScheduleExactAlarms()
         }
         return true
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // ACCESSIBILITY SERVICE HELPERS
+    // ──────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Returns true if SleepLockAccessibilityService is enabled in system Settings.
+     *
+     * Uses the standard accessibility enabled services string to check.
+     * Format of the string: "pkg/ServiceClass:pkg2/ServiceClass2:..."
+     */
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        val serviceId = "$packageName/${SleepLockAccessibilityService::class.java.name}"
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        // Use TextUtils.SimpleStringSplitter to parse the colon-separated list
+        val splitter = TextUtils.SimpleStringSplitter(':')
+        splitter.setString(enabledServices)
+        return splitter.any { it.equals(serviceId, ignoreCase = true) }
+    }
+
+    /**
+     * Opens Android Settings → Accessibility → Installed Services.
+     * The user must manually toggle Sleep Lock's accessibility service ON.
+     */
+    private fun openAccessibilitySettings() {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
     }
 }
