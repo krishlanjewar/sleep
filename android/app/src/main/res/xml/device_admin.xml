@@ -13,29 +13,9 @@
     <uses-policies>
         <!--
             force-lock: Allows calling DevicePolicyManager.lockNow()
-            to immediately lock the device screen. Used when the kiosk
-            activates to ensure the screen state is managed.
+            to immediately lock the device screen at the scheduled sleep time.
         -->
         <force-lock />
-
-        <!--
-            disable-keyguard-features: Allows disabling keyguard (lock screen)
-            features, used to prevent users from circumventing the kiosk
-            by interacting with the lock screen widgets.
-        -->
-        <disable-keyguard-features />
-
-        <!--
-            watch-login: Monitors failed password attempts. Useful for
-            detecting brute-force attempts to unlock the device.
-        -->
-        <watch-login />
-
-        <!--
-            reset-password: Allows DevicePolicyManager.resetPasswordWithToken()
-            in managed device scenarios (not used in this app but declared
-            for future use by the Device Owner policy engine).
-        -->
-        <reset-password />
     </uses-policies>
 </device-admin>
+
